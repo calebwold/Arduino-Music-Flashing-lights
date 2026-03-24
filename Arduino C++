@@ -1,0 +1,77 @@
+// Nightclub Beat Strobe — RGB LEDs react to music beats
+// Mic → A0 | R → 9 | G → 10 | B → 11
+
+const int MIC_PIN   = A0;
+const int RED_PIN   = 9;
+const int GREEN_PIN = 10;
+const int BLUE_PIN  = 11;
+
+const int SAMPLE_WINDOW  = 8;
+const int BEAT_THRESHOLD = 75;
+const int BEAT_COOLDOWN  = 200;
+
+// Bright punchy nightclub colors
+const int COLORS[][3] = {
+  {255,   0,  80},   // hot pink
+  {0,   200, 255},   // electric blue
+  {255, 100,   0},   // orange
+  {180,   0, 255},   // purple
+  {0,   255,  80},   // neon green
+  {255,   0,   0},   // red
+  {0,   255, 255},   // cyan
+  {255, 255,   0},   // yellow
+};
+const int NUM_COLORS = 8;
+
+int   colorIndex = 0;
+int   brightness = 0;
+unsigned long lastBeat = 0;
+
+void setup() {
+  pinMode(RED_PIN,   OUTPUT);
+  pinMode(GREEN_PIN, OUTPUT);
+  pinMode(BLUE_PIN,  OUTPUT);
+  Serial.begin(9600);
+}
+
+void setColorBrightness(int colorIdx, int bright) {
+  float scale = bright / 255.0;
+  analogWrite(RED_PIN,   COLORS[colorIdx][0] * scale);
+  analogWrite(GREEN_PIN, COLORS[colorIdx][1] * scale);
+  analogWrite(BLUE_PIN,  COLORS[colorIdx][2] * scale);
+}
+
+void loop() {
+  unsigned long now = millis();
+
+  // --- Sample mic ---
+  unsigned long t = millis();
+  int signalMax = 0, signalMin = 1024;
+  while (millis() - t < SAMPLE_WINDOW) {
+    int s = analogRead(MIC_PIN);
+    if (s > signalMax) signalMax = s;
+    if (s < signalMin) signalMin = s;
+  }
+  int amplitude = signalMax - signalMin;
+
+  // --- Beat hit ---
+  bool beat = (amplitude > BEAT_THRESHOLD) &&
+              (now - lastBeat > BEAT_COOLDOWN);
+
+  if (beat) {
+    lastBeat    = now;
+    brightness  = 255;           // full blast on the beat
+    colorIndex  = (colorIndex + 1) % NUM_COLORS;
+    Serial.println("BEAT");
+  }
+
+  // --- Smooth fade out between beats ---
+  if (brightness > 0) {
+    brightness -= 6;             // fade speed — higher = faster decay
+    if (brightness < 0) brightness = 0;
+  }
+
+  setColorBrightness(colorIndex, brightness);
+
+  delay(5); // small delay controls fade smoothness
+}
